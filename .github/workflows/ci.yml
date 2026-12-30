@@ -124,3 +124,44 @@ jobs:
               --health-url '${HEALTH_URL}' \
               --smoke-url '${BASE_URL}/health/db' \
               --smoke-url '${BASE_URL}/api/financial-products/deposits'"
+
+  rollback-compat:
+    # 롤백은 WAR만 되돌리므로, 배포 중인 버전(main)이 새 스키마에서도 동작하는지 PR에서 확인한다.
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ALLOW_EMPTY_PASSWORD: "yes"
+          MYSQL_DATABASE: roommade
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h localhost"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Run previous version tests on new schema
+        run: bash scripts/check-rollback-compat.sh origin/main HEAD
+        env:
+          DB_JDBC_URL: "jdbc:mysql://127.0.0.1:3306/roommade?serverTimezone=Asia/Seoul&characterEncoding=UTF-8"
+          DB_USERNAME: root
+          DB_PASSWORD: ""
